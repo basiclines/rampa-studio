@@ -14,7 +14,7 @@ import {
 } from '../../src/engine/PaletteEngine';
 import { oklchToHex } from '../../src/engine/OklchMathEngine';
 import { createColor } from './color-result.js';
-import type { Color, EncodedImage, GroupByProperty, GroupBucket, RampaOutputFormat } from './types.js';
+import type { Color, EncodedImage, PixelImage, GroupByProperty, GroupBucket, RampaOutputFormat } from './types.js';
 
 export interface PaletteEntry {
   color: Color;
@@ -38,6 +38,8 @@ export interface DominantOptions {
   count?: number;
   /** DeltaE tolerance for clustering radius (default: 4) */
   tolerance?: number;
+  /** Seed for deterministic k-means initialization (default: 1) */
+  seed?: number;
 }
 
 export interface AnsiOptions {
@@ -132,10 +134,14 @@ function engineArrayToEntries(arr: PaletteEngineEntry[]): PaletteEntry[] {
 }
 
 export async function palette(image: EncodedImage, options?: PaletteOptions): Promise<PaletteResult> {
+  return paletteFromPixels(decodeImage(image), options);
+}
+
+/** Analyze decoded RGBA pixels synchronously, without image decoding. */
+export function paletteFromPixels(image: PixelImage, options?: PaletteOptions): PaletteResult {
   const { sampleSize = 50000 } = options || {};
 
-  const decoded = decodeImage(image);
-  const pixels = samplePixels(decoded.data, decoded.width, decoded.height, sampleSize);
+  const pixels = samplePixels(image.data, image.width, image.height, sampleSize);
   const freqMap = buildFrequencyMap(pixels);
 
   // Cache results for repeated calls with same options
@@ -157,10 +163,11 @@ export async function palette(image: EncodedImage, options?: PaletteOptions): Pr
     },
 
     dominant(opts?: DominantOptions): SortablePaletteEntries {
-      const key = JSON.stringify(opts || {});
+      const { count = 10, tolerance = 4, seed = 1 } = opts || {};
+      const key = JSON.stringify({ count, tolerance, seed });
       if (cachedDominant.has(key)) return cachedDominant.get(key)!;
       const raw = buildRawPalette(freqMap, 2, 1000);
-      const clusters = kMeansClustering(raw, opts?.count, opts?.tolerance);
+      const clusters = kMeansClustering(raw, count, tolerance, 20, seed);
       const entries = makeSortableEntries(engineArrayToEntries(clusters));
       cachedDominant.set(key, entries);
       return entries;

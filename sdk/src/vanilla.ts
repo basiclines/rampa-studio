@@ -9,13 +9,16 @@
  *     console.log('' + palette(1));
  *   </script>
  */
-import { rampa, color, lint, palette, RampaBuilder, createRampaFn, LintBuilder, LinearColorSpace, CubeColorSpace, PlaneColorSpace } from './index.js';
+import { rampa, color, lint, palette, paletteFromPixels, imageSampleGrid, sampleImagePixels, RampaBuilder, createRampaFn, LintBuilder, LinearColorSpace, CubeColorSpace, PlaneColorSpace } from './index.js';
 
 const Rampa = {
   rampa,
   color,
   lint,
   palette,
+  paletteFromPixels,
+  imageSampleGrid,
+  sampleImagePixels,
   RampaBuilder,
   createRampaFn,
   LintBuilder,

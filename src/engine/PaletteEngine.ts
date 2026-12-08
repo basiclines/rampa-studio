@@ -23,43 +23,58 @@ export type AnsiColorName = 'black' | 'red' | 'green' | 'yellow' | 'blue' | 'mag
 /**
  * Grid-based spatial stratification sampler.
  * Divides the image into a grid and samples one pixel per cell.
- * Skips fully transparent pixels.
+ * Skips pixels with alpha below 128.
  */
-export function samplePixels(
-  data: Uint8Array,
+export function imageSampleGrid(
   width: number,
   height: number,
   sampleSize: number = 50000
-): RgbPixel[] {
-  const totalPixels = width * height;
-
-  if (totalPixels <= sampleSize) {
-    // Small image — use all pixels
-    const pixels: RgbPixel[] = [];
-    for (let i = 0; i < totalPixels; i++) {
-      const offset = i * 4;
-      if (data[offset + 3] < 128) continue; // skip transparent
-      pixels.push({ r: data[offset], g: data[offset + 1], b: data[offset + 2] });
-    }
-    return pixels;
-  }
-
-  // Calculate grid dimensions
-  const ratio = width / height;
-  const cols = Math.round(Math.sqrt(sampleSize * ratio));
+): { cols: number; rows: number } {
+  const cols = Math.round(Math.sqrt(sampleSize * width / height));
   const rows = Math.round(sampleSize / cols);
+  return { cols, rows };
+}
+
+export function sampleImagePixels(
+  data: Uint8Array | Uint8ClampedArray,
+  width: number,
+  height: number,
+  sampleSize: number = 50000
+): Uint8ClampedArray {
+  const totalPixels = width * height;
+  const { cols, rows } = totalPixels <= sampleSize
+    ? { cols: width, rows: height }
+    : imageSampleGrid(width, height, sampleSize);
   const cellW = width / cols;
   const cellH = height / rows;
+  const samples = new Uint8ClampedArray(cols * rows * 4);
+  let length = 0;
 
-  const pixels: RgbPixel[] = [];
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
       const x = Math.floor(col * cellW + cellW / 2);
       const y = Math.floor(row * cellH + cellH / 2);
       const idx = (y * width + x) * 4;
       if (data[idx + 3] < 128) continue;
-      pixels.push({ r: data[idx], g: data[idx + 1], b: data[idx + 2] });
+      samples[length++] = data[idx];
+      samples[length++] = data[idx + 1];
+      samples[length++] = data[idx + 2];
+      samples[length++] = 255;
     }
+  }
+  return samples.subarray(0, length);
+}
+
+export function samplePixels(
+  data: Uint8Array | Uint8ClampedArray,
+  width: number,
+  height: number,
+  sampleSize: number = 50000
+): RgbPixel[] {
+  const samples = sampleImagePixels(data, width, height, sampleSize);
+  const pixels: RgbPixel[] = [];
+  for (let i = 0; i < samples.length; i += 4) {
+    pixels.push({ r: samples[i], g: samples[i + 1], b: samples[i + 2] });
   }
   return pixels;
 }
@@ -163,7 +178,7 @@ interface Centroid {
 }
 
 // k-means++ seeding: pick initial centroids maximizing distance between them
-function kMeansPlusPlusInit(entries: PaletteEngineEntry[], k: number): OklchPixel[] {
+function kMeansPlusPlusInit(entries: PaletteEngineEntry[], k: number, random: () => number): OklchPixel[] {
   const centroids: OklchPixel[] = [];
 
   // First centroid: most frequent color
@@ -186,7 +201,7 @@ function kMeansPlusPlusInit(entries: PaletteEngineEntry[], k: number): OklchPixe
     }
 
     // Pick next centroid proportional to weighted distance²
-    let threshold = Math.random() * totalWeight;
+    let threshold = random() * totalWeight;
     let chosen = 0;
     for (let i = 0; i < entries.length; i++) {
       threshold -= distances[i] * distances[i] * entries[i].frequency;
@@ -203,12 +218,21 @@ export function kMeansClustering(
   entries: PaletteEngineEntry[],
   count: number = 10,
   tolerance: number = 4,
-  maxIterations: number = 20
+  maxIterations: number = 20,
+  seed: number = 1
 ): PaletteEngineEntry[] {
   if (entries.length <= count) return entries;
 
   const k = Math.min(count, entries.length);
-  let centroids = kMeansPlusPlusInit(entries, k);
+  let state = seed;
+  const random = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  let centroids = kMeansPlusPlusInit(entries, k, random);
 
   const assignments = new Int32Array(entries.length);
   const totalFreq = entries.reduce((s, e) => s + e.frequency, 0);

@@ -2,6 +2,13 @@ export type ColorFormat = 'hex' | 'hsl' | 'rgb' | 'oklch';
 
 export type EncodedImage = Uint8Array | ArrayBuffer;
 
+export interface PixelImage {
+  /** RGBA pixels in row-major order, 4 bytes per pixel. */
+  data: Uint8ClampedArray | Uint8Array;
+  width: number;
+  height: number;
+}
+
 export type GroupByProperty = 'L' | 'C' | 'H';
 
 export interface GroupBucket {

@@ -60,6 +60,8 @@ src/                 ← React web app (rampa.studio)
 
 The SDK image-palette API accepts encoded `Uint8Array` or `ArrayBuffer` data and never reads files or fetches URLs. The CLI owns file access and passes the bytes to the shared SDK analyzer.
 
+`paletteFromPixels(PixelImage)` synchronously analyzes decoded RGBA data through the same pipeline. `imageSampleGrid` and `sampleImagePixels` expose the engine's sampling grid for tiled readers. Dominant clustering uses mulberry32 with seed 1 by default; ANSI grouping does not use randomness. The SDK main ESM entry targets browsers, and `bun run build` includes `bun run check:browser` plus declaration verification.
+
 ## Key Conventions
 
 ### ColorAccessor API

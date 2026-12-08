@@ -729,6 +729,8 @@ Extract color palettes from images with three tiers of analysis: raw unique colo
 
 Requires `fast-png` and `jpeg-js` (installed as dependencies). Supports encoded PNG and JPEG bytes. The SDK does not read files or fetch URLs; callers obtain the bytes using the method appropriate for their environment.
 
+The ESM package entry is browser-safe, including Vite imports of `color`, `rampa`, and the palette APIs. No Node polyfills are needed. For GIF, WebP, or AVIF, decode with the browser and pass RGBA pixels instead.
+
 ### `palette(image)`
 
 ```typescript
@@ -749,6 +751,41 @@ const browserPalette = await palette(await response.arrayBuffer());
 
 `image` accepts `EncodedImage`, either a `Uint8Array` or an `ArrayBuffer`.
 
+### `paletteFromPixels(image, options?)`
+
+Analyze decoded RGBA pixels **synchronously**. `PixelImage` accepts `Uint8ClampedArray` (including canvas `ImageData.data`) or `Uint8Array`, plus `width` and `height`.
+
+```typescript
+import { paletteFromPixels } from '@basiclines/rampa-sdk';
+
+const bitmap = await createImageBitmap(await (await fetch('/wallpaper.webp')).blob());
+const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+const context = canvas.getContext('2d')!;
+context.drawImage(bitmap, 0, 0);
+const p = paletteFromPixels(context.getImageData(0, 0, bitmap.width, bitmap.height));
+bitmap.close();
+const background = p.at(0).color.hex;
+```
+
+Both entry points share sampling and analysis, including `raw`, `dominant`, `at`, `ansi`, `group`, `average`, `temperature`, and all output formats. Both accept `{ sampleSize: 50000 }` by default and ignore pixels with alpha below 128.
+
+### Sampling helpers
+
+```typescript
+import { imageSampleGrid, sampleImagePixels, paletteFromPixels } from '@basiclines/rampa-sdk';
+
+const { cols, rows } = imageSampleGrid(width, height, 50000);
+const samples = sampleImagePixels(rgba, width, height, 50000);
+const p = paletteFromPixels(
+  { data: samples, width: samples.length / 4, height: 1 },
+  { sampleSize: samples.length / 4 },
+);
+```
+
+`sampleImagePixels` returns packed `Uint8ClampedArray` RGBA samples in row-major grid order. Alpha below 128 is dropped; retained alpha is set to 255. Images with at most `sampleSize` pixels use every pixel.
+
+For larger images, `imageSampleGrid(width, height, sampleSize = 50000)` returns `cols = round(sqrt(sampleSize * width / height))` and `rows = round(sampleSize / cols)`. Rounding means the sample count can differ slightly from the requested size. Each cell samples `x = floor(col * width / cols + (width / cols) / 2)` and the corresponding `y`. To sample large images in canvas tiles without a full-image allocation, use these global coordinates, read them from each tile, and collect them in the same row-major order. For small images, collect every pixel instead. Pass the packed samples to `paletteFromPixels` as a one-row image; set `sampleSize` to at least the number of collected pixels to avoid resampling.
+
 ### Dominant Colors
 
 Top N color groups via k-means clustering in OKLCH space:
@@ -757,6 +794,7 @@ Top N color groups via k-means clustering in OKLCH space:
 p.dominant()                     // → PaletteEntry[] (top 10)
 p.dominant({ count: 5 })        // top 5
 p.dominant({ tolerance: 10 })   // wider clustering (default: 4)
+p.dominant({ seed: 1 })         // deterministic initialization (default: 1)
 
 // Shortcut with .at() (0-based, like ramp.at())
 p.at(0)                          // most dominant color
@@ -764,6 +802,8 @@ p.at(0).color.hex               // → '#2d2a18'
 p.at(0).frequency               // → 0.278 (27.8% of pixels)
 p.at(0).color.lighten(0.1).hex  // chain transforms
 ```
+
+The same pixels and options always produce the same dominant colors. Each clustering call starts its own mulberry32 generator. Change `seed` to explore a different clustering; `.at()` always uses the default seed of 1. ANSI grouping is unchanged and deterministic.
 
 ### Raw Palette
 
@@ -856,6 +896,8 @@ interface PaletteEntry {
   frequency: number;  // 0-1, percentage of sampled pixels
 }
 ```
+
+Exported palette types: `EncodedImage`, `PixelImage`, `PaletteResult`, `PaletteEntry`, `PaletteOptions`, `RawOptions`, `DominantOptions` (including `seed?: number`), `AnsiOptions`, `GroupOptions`, `GroupByProperty`, `GroupBucket`, `SortField`, `SortablePaletteEntries`, and `SortablePaletteGroups`.
 
 ## Development
 
