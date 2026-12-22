@@ -1,3 +1,6 @@
+
+  <img src="assets/rampa-icon.png" width="128" height="128" alt="Rampa app icon">
+
 # Rampa
 
 Generate mathematically accurate, accessible color palettes from a base color using the OKLCH color space. Available as a [CLI](#%EF%B8%8F-cli), [JavaScript SDK](#-javascript-sdk), and [web app](https://rampa.studio).
